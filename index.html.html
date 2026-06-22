@@ -1,0 +1,645 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI 氣象科技：即時空污預警與大氣 AQI 模擬 Dashboard</title>
+    
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Jost:wght=300;400;500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+    <style>
+        body {
+            font-family: 'Jost', 'Microsoft JhengHei', sans-serif;
+            background: radial-gradient(circle at 50% 10%, #1e293b 0%, #0f172a 40%, #020617 100%);
+            color: #f8fafc;
+            min-height: 100vh;
+        }
+        
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.4);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(6, 182, 212, 0.2);
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.5);
+        }
+
+        .neon-glow-cyan {
+            box-shadow: 0 0 15px rgba(6, 182, 212, 0.4);
+        }
+
+        .neon-text-cyan {
+            text-shadow: 0 0 10px rgba(6, 182, 212, 0.6);
+        }
+
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 6px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.3);
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: rgba(6, 182, 212, 0.5);
+            border-radius: 3px;
+        }
+
+        .mono-font {
+            font-family: 'Share Tech Mono', monospace;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <div id="toast-container" class="fixed top-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <header class="max-w-7xl mx-auto mb-8 flex flex-col md:flex-row justify-between items-center gap-4">
+        <div class="flex items-center gap-3">
+            <div class="w-12 h-12 rounded-xl bg-cyan-500/20 flex items-center justify-center border border-cyan-400/30 neon-glow-cyan">
+                <i class="fa-solid fa-wind text-2xl text-cyan-400 animate-pulse"></i>
+            </div>
+            <div>
+                <span class="text-xs font-bold uppercase tracking-widest text-cyan-400/80">SDG 3, 11, 13 大氣環境探究專題</span>
+                <h1 class="text-2xl font-bold tracking-wide text-white flex items-center gap-2">
+                    AI 氣象科技：即時空污預警與大氣 AQI 模擬 <span class="text-cyan-400">Dashboard</span>
+                </h1>
+            </div>
+        </div>
+        
+        <div class="glass-panel px-4 py-2.5 rounded-xl flex items-center gap-4 border border-cyan-500/20">
+            <div class="flex items-center gap-2">
+                <span class="relative flex h-3 w-3">
+                    <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-cyan-400 opacity-75"></span>
+                    <span class="relative inline-flex rounded-full h-3 w-3 bg-cyan-500"></span>
+                </span>
+                <span class="text-xs font-medium text-cyan-300">氣象署 API 聯動狀態</span>
+            </div>
+            <div class="h-4 w-[1px] bg-slate-800"></div>
+            <div class="text-xs text-slate-200">
+                大氣即時擴散係數: <span id="live-dispersion-factor" class="font-bold text-cyan-400 mono-font">1.00</span> <span class="text-[10px] text-cyan-500">(基準值)</span>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+        <section class="lg:col-span-5 glass-panel p-6 rounded-2xl border border-cyan-500/20 flex flex-col justify-between">
+            <div>
+                <div class="flex justify-between items-center mb-6 border-b border-slate-800 pb-3">
+                    <h2 class="font-bold text-white tracking-wide flex items-center gap-2">
+                        <i class="fa-solid fa-sliders text-cyan-400"></i> 空氣質量地表變數控制台
+                    </h2>
+                    <span class="text-xs text-cyan-500">動態模擬環境污染因子</span>
+                </div>
+
+                <div class="mb-6">
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-cyan-400/70 mb-2">
+                        快速套用大氣觀測情境
+                    </label>
+                    <div class="grid grid-cols-3 gap-2">
+                        <button onclick="applyPreset('clean')" class="px-2 py-1.5 bg-slate-950/80 hover:bg-slate-900 border border-slate-700/50 text-cyan-300 rounded-lg text-xs font-medium transition flex items-center justify-center gap-1">
+                            🌳 翠綠晴空
+                        </button>
+                        <button onclick="applyPreset('typical')" class="px-2 py-1.5 bg-slate-950/80 hover:bg-slate-900 border border-slate-700/50 text-cyan-300 rounded-lg text-xs font-medium transition flex items-center justify-center gap-1">
+                            🌫️ 都市霧霾
+                        </button>
+                        <button onclick="applyPreset('severe')" class="px-2 py-1.5 bg-slate-950/80 hover:bg-slate-900 border border-slate-700/50 text-cyan-300 rounded-lg text-xs font-medium transition flex items-center justify-center gap-1">
+                            🚨 境外紫爆
+                        </button>
+                    </div>
+                </div>
+
+                <div class="space-y-6">
+                    <div class="space-y-2">
+                        <div class="flex justify-between text-sm">
+                            <span class="text-slate-100 flex items-center gap-1.5">
+                                <i class="fa-solid fa-industry text-amber-500"></i> 周邊工業/工廠排放量
+                            </span>
+                            <span class="text-cyan-400 font-bold mono-font">
+                                <span id="val-factory">35</span> %
+                            </span>
+                        </div>
+                        <input id="slide-factory" type="range" min="0" max="100" step="1" value="35" oninput="updateValues()" class="w-full h-1.5 bg-slate-950 rounded-lg appearance-none cursor-pointer accent-cyan-400">
+                        <div class="flex justify-between text-[10px] text-slate-500">
+                            <span>0% (全面停工)</span>
+                            <span>100% (產能全開)</span>
+                        </div>
+                    </div>
+
+                    <div class="space-y-2">
+                        <div class="flex justify-between text-sm">
+                            <span class="text-slate-100 flex items-center gap-1.5">
+                                <i class="fa-solid fa-car-side text-orange-400"></i> 尖峰時段交通車流量
+                            </span>
+                            <span class="text-cyan-400 font-bold mono-font">
+                                <span id="val-traffic">45</span> %
+                            </span>
+                        </div>
+                        <input id="slide-traffic" type="range" min="0" max="100" step="1" value="45" oninput="updateValues()" class="w-full h-1.5 bg-slate-950 rounded-lg appearance-none cursor-pointer accent-cyan-400">
+                        <div class="flex justify-between text-[10px] text-slate-500">
+                            <span>0% (無車淨空)</span>
+                            <span>100% (嚴重癱瘓)</span>
+                        </div>
+                    </div>
+
+                    <div class="space-y-2">
+                        <div class="flex justify-between text-sm">
+                            <span class="text-slate-100 flex items-center gap-1.5">
+                                <i class="fa-solid fa-smog text-red-400"></i> 境外污染與沙塵暴侵襲
+                            </span>
+                            <span class="text-cyan-400 font-bold mono-font">
+                                <span id="val-transboundary">15</span> %
+                            </span>
+                        </div>
+                        <input id="slide-transboundary" type="range" min="0" max="100" step="1" value="15" oninput="updateValues()" class="w-full h-1.5 bg-slate-950 rounded-lg appearance-none cursor-pointer accent-cyan-400">
+                        <div class="flex justify-between text-[10px] text-slate-500">
+                            <span>0% (無境外影響)</span>
+                            <span>100% (強烈沙塵暴)</span>
+                        </div>
+                    </div>
+
+                    <div class="space-y-2">
+                        <div class="flex justify-between text-sm">
+                            <span class="text-slate-100 flex items-center gap-1.5">
+                                <i class="fa-solid fa-tree text-emerald-400"></i> 都市綠化與生態淨化率
+                            </span>
+                            <span class="text-cyan-400 font-bold mono-font">
+                                <span id="val-purification">40</span> %
+                            </span>
+                        </div>
+                        <input id="slide-purification" type="range" min="0" max="100" step="5" value="40" oninput="updateValues()" class="w-full h-1.5 bg-slate-950 rounded-lg appearance-none cursor-pointer accent-cyan-400">
+                        <div class="flex justify-between text-[10px] text-slate-500">
+                            <span>0% (水泥叢林)</span>
+                            <span>100% (高覆蓋森林城市)</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="mt-8 pt-4 border-t border-slate-800">
+                <div class="flex justify-between items-center mb-3">
+                    <span class="text-xs text-cyan-400">大氣觀測數據整合</span>
+                    <button onclick="exportSimulationData()" class="px-3 py-1 bg-cyan-500 hover:bg-cyan-600 text-slate-950 rounded-lg text-xs font-bold transition flex items-center gap-1.5">
+                        <i class="fa-solid fa-copy"></i> 複製觀測觀測數據
+                    </button>
+                </div>
+                <p class="text-xs text-slate-500 leading-relaxed">
+                    本系統支援將環境參數及算出的空污成分導出為標準 JSON 格式，可提供給 AI 進行進階的大氣科學報告撰寫。
+                </p>
+            </div>
+        </section>
+
+        <section class="lg:col-span-7 space-y-6">
+            
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div class="glass-panel p-5 rounded-2xl border border-cyan-500/20 text-center relative overflow-hidden">
+                    <div class="absolute -top-3 -right-3 text-cyan-800/10 text-5xl font-black"><i class="fa-solid fa-mask-face"></i></div>
+                    <span class="text-xs font-semibold text-cyan-400 block mb-1">預估即時 AQI 指數</span>
+                    <span class="text-3xl font-bold text-white mono-font neon-text-cyan">
+                        <span id="metric-aqi">68</span>
+                    </span>
+                    <span class="text-[10px] text-slate-400 block mt-1">空氣品質指標 (Composite)</span>
+                </div>
+
+                <div class="glass-panel p-5 rounded-2xl border border-cyan-500/20 text-center relative overflow-hidden">
+                    <div class="absolute -top-3 -right-3 text-cyan-800/10 text-5xl font-black"><i class="fa-solid fa-circle-radiation"></i></div>
+                    <span class="text-xs font-semibold text-cyan-400 block mb-1">PM2.5 核心細懸浮微粒</span>
+                    <span class="text-3xl font-bold text-white mono-font">
+                        <span id="metric-pm25">22.4</span>
+                    </span>
+                    <span class="text-[10px] text-slate-400 block mt-1">單位： μg/m³ (微克/立方公尺)</span>
+                </div>
+
+                <div class="glass-panel p-5 rounded-2xl border border-cyan-500/20 text-center relative overflow-hidden">
+                    <div class="absolute -top-3 -right-3 text-cyan-800/10 text-5xl font-black"><i class="fa-solid fa-heart-pulse"></i></div>
+                    <span class="text-xs font-semibold text-cyan-400 block mb-1">大氣健康風險評級</span>
+                    
+                    <div class="flex items-center justify-center gap-2 pt-1">
+                        <span id="metric-rating-dot" class="h-3 w-3 rounded-full bg-emerald-400 animate-pulse shadow-[0_0_8px_rgba(52,211,153,0.6)]"></span>
+                        <span id="metric-rating" class="text-2xl font-bold tracking-wider font-sans text-emerald-400 transition-colors duration-300">良好</span>
+                    </div>
+                    
+                    <span id="metric-rating-desc" class="text-[10px] text-slate-400 block mt-1">對一般大眾健康無威脅</span>
+                </div>
+            </div>
+
+            <div class="glass-panel p-6 rounded-2xl border border-cyan-500/20">
+                <div class="flex justify-between items-center mb-6">
+                    <h3 class="font-bold text-white tracking-wide flex items-center gap-2">
+                        <i class="fa-solid fa-chart-pie text-cyan-400"></i> 即時空氣污染物結構分析圖
+                    </h3>
+                    <div class="flex gap-2">
+                        <button onclick="toggleChartType('pie')" id="btn-chart-pie" class="px-2.5 py-1 bg-cyan-500 text-slate-950 text-xs font-bold rounded-lg transition shadow-md">
+                            成分佔比
+                        </button>
+                        <button onclick="toggleChartType('bar')" id="btn-chart-bar" class="px-2.5 py-1 bg-slate-950 border border-slate-800 text-cyan-400 text-xs font-medium rounded-lg transition hover:bg-slate-900">
+                            濃度對比
+                        </button>
+                    </div>
+                </div>
+
+                <div class="relative w-full h-[300px] flex justify-center items-center">
+                    <canvas id="air-quality-chart" class="max-w-full max-h-full"></canvas>
+                </div>
+            </div>
+
+        </section>
+
+    </main>
+
+    <section class="max-w-7xl mx-auto mt-8 grid grid-cols-1 lg:grid-cols-12 gap-6">
+        
+        <div class="lg:col-span-5 glass-panel p-6 rounded-2xl border border-cyan-500/20 flex flex-col justify-between">
+            <div>
+                <div class="flex justify-between items-center mb-4">
+                    <h3 class="font-bold text-white text-sm tracking-wide flex items-center gap-2">
+                        <i class="fa-solid fa-terminal text-cyan-400"></i> 中央氣象監測 API 異步對話日誌
+                    </h3>
+                    <span class="text-[10px] bg-slate-950 px-2 py-0.5 rounded text-cyan-400 font-bold border border-slate-800 animate-pulse">CWA CONNECTED</span>
+                </div>
+                
+                <div id="terminal-log" class="w-full h-44 bg-slate-950/80 rounded-xl p-4 text-xs font-mono text-cyan-400 overflow-y-auto custom-scrollbar space-y-1.5 border border-slate-900/60 leading-relaxed">
+                    <p class="text-slate-500">[System]: 初始化氣象監測自動輪詢模組...</p>
+                    <p class="text-slate-500">[System]: 成功連結動態天氣觀測模擬 API。</p>
+                </div>
+            </div>
+            <div class="mt-4 text-xs text-slate-500 flex justify-between items-center">
+                <span>每 6 秒自動異步修正大氣風速與擴散率</span>
+                <button onclick="forceFetchAPI()" class="px-2 py-1 bg-slate-950 hover:bg-slate-900 border border-slate-800 text-cyan-400 font-bold rounded text-[10px] transition">
+                    手動重測
+                </button>
+            </div>
+        </div>
+
+        <div class="lg:col-span-7 glass-panel p-6 rounded-2xl border border-cyan-500/20">
+            <h3 class="font-bold text-white text-sm tracking-wide mb-4 flex items-center gap-2">
+                <i class="fa-solid fa-graduation-cap text-cyan-400"></i> Vibe Coding 任務 2：提示詞改寫邏輯對照
+            </h3>
+            
+            <div class="space-y-4">
+                <p class="text-xs text-slate-200/90 leading-relaxed">
+                    我們將原本的永續生活提示詞成功改寫為**大氣科學探究範疇**。引導 AI 生成此專案時，核心提示結構調整如下：
+                </p>
+                
+                <div class="relative">
+                    <pre class="bg-slate-950/70 p-4 rounded-xl border border-slate-900/60 text-xs text-cyan-300 leading-relaxed max-h-36 overflow-y-auto custom-scrollbar font-mono">
+你是一位專精於環境科學與氣象大氣監測的前端視覺化專家。
+請幫我將碳足跡儀表板改寫為《AI 氣象科技：空氣品質與即時 AQI 模擬監表板》。
+【核心技術與變更規格】：
+1. 視覺色系：切換為具備大氣監測感、高質感的「深邃科技藍/霧霾灰」暗色調。
+2. 控制參數：重新設計四個滑桿為：周邊工業排放量、尖峰交通車流量、境外污染沙塵暴、都市生態淨化率。
+3. 演算法邏輯：建立一套數學運算，將上述地表變數以及由 API 抓取的大氣擴散係數(Dispersion Factor)相結合，精確推算並產出 PM2.5、PM10、臭氧(O3)、二氧化氮(NO2)的濃度，並加權轉換為即時的綜合 AQI 指數。
+4. 圖表展示：使用 Chart.js，動態在圓餅圖(成分佔比)與長條圖(濃度對比)間進行切換與Reactive連動。</pre>
+                    <button onclick="copyPromptToClipboard()" class="absolute top-2 right-2 px-2 py-1 bg-slate-800 hover:bg-slate-700 text-cyan-100 rounded text-[10px] font-bold transition">
+                        複製空污提示詞
+                    </button>
+                </div>
+                
+                <p class="text-[11px] text-slate-500 leading-relaxed">
+                    💡 **實作思考**：注意看！當你拉大「境外污染」或提高「交通車流量」時，API 終端機模擬的擴散狀況會如何影響到四大污染物在圓餅圖中的組成比例。
+                </p>
+            </div>
+        </div>
+
+    </section>
+
+    <footer class="text-center text-xs text-slate-600 mt-12 mb-8">
+        <p>© 2026 AI 氣象與環境監測模擬儀表板 ── Vibe Coding 任務改寫成果</p>
+    </footer>
+
+    <script>
+        // 1. 全局狀態
+        let chartInstance = null;
+        let currentChartType = 'pie'; 
+        let liveDispersionFactor = 1.00; // 模擬 API 回傳的大氣擴散係數
+
+        // 2. 模擬 API 終端日誌紀錄器
+        function logToTerminal(message, type = 'info') {
+            const terminal = document.getElementById('terminal-log');
+            if (!terminal) return;
+
+            const timeString = new Date().toLocaleTimeString();
+            let colorClass = 'text-cyan-400';
+            
+            if (type === 'success') colorClass = 'text-emerald-400 font-bold';
+            if (type === 'warn') colorClass = 'text-amber-400';
+            if (type === 'request') colorClass = 'text-sky-400';
+
+            const logLine = document.createElement('p');
+            logLine.className = `${colorClass} py-0.5`;
+            logLine.innerHTML = `<span class="text-slate-600 font-bold">[${timeString}]</span> ${message}`;
+            
+            terminal.appendChild(logLine);
+            terminal.scrollTop = terminal.scrollHeight;
+        }
+
+        // 3. 模擬異步氣象 API 數據抓取
+        async function fetchAQIData() {
+            logToTerminal("GET /api/v1/cwa/atmospheric-dispersion - 請求動態風力資料...", "request");
+            await new Promise(resolve => setTimeout(resolve, 1000));
+
+            try {
+                const base = 1.0;
+                const fluctuation = (Math.random() - 0.5) * 0.5;
+                liveDispersionFactor = Math.round((base + fluctuation) * 100) / 100;
+                
+                document.getElementById('live-dispersion-factor').innerText = liveDispersionFactor.toFixed(2);
+                logToTerminal(`Response 200 OK: 最新大氣擴散係數更新為 = ${liveDispersionFactor} (擴散效應: ${liveDispersionFactor < 1.0 ? '弱/易累積污染' : '強/易吹散污染'})`, "success");
+                
+                updateValues();
+            } catch (error) {
+                logToTerminal("Error: 無法連接中央氣象測站 API。啟用本地緩存。", "warn");
+            }
+        }
+
+        function forceFetchAPI() {
+            showToast("📡 手動調用氣象署大氣物理監測 API...");
+            fetchAQIData();
+        }
+
+        // 4. 空氣質量加權計算法則 (環境部/氣象局標準)
+        function calculateAirQuality() {
+            const factory = parseFloat(document.getElementById('slide-factory').value);
+            const traffic = parseFloat(document.getElementById('slide-traffic').value);
+            const transboundary = parseFloat(document.getElementById('slide-transboundary').value);
+            const purification = parseFloat(document.getElementById('slide-purification').value);
+
+            const inversionFactor = 1.0 / liveDispersionFactor;
+
+            let pm25 = ((factory * 0.6) + (traffic * 0.4) + (transboundary * 1.2)) * (1 - (purification * 0.005)) * inversionFactor;
+            pm25 = Math.max(5, Math.round(pm25));
+
+            let pm10 = ((factory * 0.8) + (traffic * 0.2) + (transboundary * 2.0)) * (1 - (purification * 0.003)) * inversionFactor;
+            pm10 = Math.max(10, Math.round(pm10));
+
+            let o3 = ((factory * 0.5) + (traffic * 0.5)) * 1.1 * inversionFactor;
+            o3 = Math.max(15, Math.round(o3));
+
+            let no2 = (traffic * 0.95) * inversionFactor;
+            no2 = Math.max(2, Math.round(no2));
+
+            let aqi = Math.round(pm25 * 1.8 + (pm10 * 0.2));
+            aqi = Math.min(500, Math.max(15, aqi));
+
+            // D. 定義環境部/氣象局 AQI 標準分級與對應 Tailwind 顏色與燈號樣式
+            let rating = "良好";
+            let ratingDesc = "空氣良好，非常適合安排各項戶外活動。";
+            let colorClass = "text-emerald-400";
+            let dotClass = "bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.6)]";
+
+            if (aqi > 50)  { 
+                rating = "普通"; 
+                ratingDesc = "對極敏感族群可能有輕微受刺激反應。"; 
+                colorClass = "text-amber-400";
+                dotClass = "bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.6)]";
+            }
+            if (aqi > 100) { 
+                rating = "對敏感族群不健康"; 
+                ratingDesc = "敏感族群注意！應減少體力消耗與戶外活動。"; 
+                colorClass = "text-orange-400";
+                dotClass = "bg-orange-400 shadow-[0_0_8px_rgba(251,146,60,0.6)]";
+            }
+            if (aqi > 150) { 
+                rating = "不健康"; 
+                ratingDesc = "一般大眾開始感覺不適，建議佩戴口罩。"; 
+                colorClass = "text-red-500";
+                dotClass = "bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.6)]";
+            }
+            if (aqi > 200) { 
+                rating = "非常不健康"; 
+                ratingDesc = "全體民眾應避免長時間大量戶外劇烈運動。"; 
+                colorClass = "text-purple-500";
+                dotClass = "bg-purple-500 shadow-[0_0_8px_rgba(168,85,247,0.6)]";
+            }
+            if (aqi > 300) { 
+                rating = "有害紫爆"; 
+                ratingDesc = "大氣環境嚴重惡化！發布全面空污緊急預警。"; 
+                colorClass = "text-rose-700";
+                dotClass = "bg-rose-700 shadow-[0_0_8px_rgba(190,24,74,0.6)]";
+            }
+
+            return {
+                pollutants: { pm25: pm25, pm10: pm10, o3: o3, no2: no2 },
+                aqi: aqi,
+                rating: rating,
+                ratingDesc: ratingDesc,
+                colorClass: colorClass,
+                dotClass: dotClass
+            };
+        }
+
+        // 5. 畫面連動更新
+        function updateValues() {
+            const factory = document.getElementById('slide-factory').value;
+            const traffic = document.getElementById('slide-traffic').value;
+            const transboundary = document.getElementById('slide-transboundary').value;
+            const purification = document.getElementById('slide-purification').value;
+
+            document.getElementById('val-factory').innerText = factory;
+            document.getElementById('val-traffic').innerText = traffic;
+            document.getElementById('val-transboundary').innerText = transboundary;
+            document.getElementById('val-purification').innerText = purification;
+
+            const results = calculateAirQuality();
+
+            document.getElementById('metric-aqi').innerText = results.aqi;
+            document.getElementById('metric-pm25').innerText = results.pollutants.pm25;
+            
+            // 動態更新評級文字顏色與指示燈號樣式
+            const ratingTextEl = document.getElementById('metric-rating');
+            const ratingDotEl = document.getElementById('metric-rating-dot');
+            
+            ratingTextEl.innerText = results.rating;
+            ratingTextEl.className = `text-2xl font-bold tracking-wider font-sans transition-colors duration-300 ${results.colorClass}`;
+            ratingDotEl.className = `h-3 w-3 rounded-full animate-pulse transition-all duration-300 ${results.dotClass}`;
+
+            document.getElementById('metric-rating-desc').innerText = results.ratingDesc;
+
+            renderChart(results.pollutants);
+        }
+
+        // 6. 快捷氣象預設情境
+        function applyPreset(type) {
+            if (type === 'clean') {
+                document.getElementById('slide-factory').value = 10;
+                document.getElementById('slide-traffic').value = 15;
+                document.getElementById('slide-transboundary').value = 0;
+                document.getElementById('slide-purification').value = 85;
+                showToast("🌳 已切換為：翠綠晴空 (低排放、高生態淨化)");
+            } else if (type === 'typical') {
+                document.getElementById('slide-factory').value = 45;
+                document.getElementById('slide-traffic').value = 65;
+                document.getElementById('slide-transboundary').value = 20;
+                document.getElementById('slide-purification').value = 35;
+                showToast("🌫️ 已切換為：都市霧霾 (高車流、一般大氣累積)");
+            } else if (type === 'severe') {
+                document.getElementById('slide-factory').value = 85;
+                document.getElementById('slide-traffic').value = 80;
+                document.getElementById('slide-transboundary').value = 95;
+                document.getElementById('slide-purification').value = 10;
+                showToast("🚨 已切換為：境外紫爆 (強烈境外沙塵暴侵襲)");
+            }
+            updateValues();
+        }
+
+        // 7. Chart.js 資料視覺化渲染
+        function renderChart(pollutants) {
+            const chartData = {
+                labels: ['PM2.5 (微克/m³)', 'PM10 (微克/m³)', '臭氧 O₃ (ppb)', '二氧化氮 NO₂ (ppb)'],
+                datasets: [{
+                    label: '大氣污染物動態濃度',
+                    data: [pollutants.pm25, pollutants.pm10, pollutants.o3, pollutants.no2],
+                    backgroundColor: [
+                        'rgba(6, 182, 212, 0.75)',   // 霓虹藍 (PM2.5)
+                        'rgba(245, 158, 11, 0.75)',  // 琥珀橘 (PM10)
+                        'rgba(239, 68, 68, 0.75)',   // 珊瑚紅 (O3)
+                        'rgba(168, 85, 247, 0.75)'   // 炫彩紫 (NO2)
+                    ],
+                    borderColor: ['#06b6d4', '#f59e0b', '#ef4242', '#a855f7'],
+                    borderWidth: 1.5,
+                    hoverOffset: 12
+                }]
+            };
+
+            const ctx = document.getElementById('air-quality-chart').getContext('2d');
+            if (chartInstance) { chartInstance.destroy(); }
+
+            if (currentChartType === 'pie') {
+                chartInstance = new Chart(ctx, {
+                    type: 'doughnut',
+                    data: chartData,
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: {
+                                position: 'right',
+                                labels: { color: '#bae6fd', font: { size: 11, family: 'Jost' } }
+                            }
+                        },
+                        cutout: '60%'
+                    }
+                });
+            } else {
+                chartInstance = new Chart(ctx, {
+                    type: 'bar',
+                    data: chartData,
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: { legend: { display: false } },
+                        scales: {
+                            y: {
+                                grid: { color: 'rgba(6, 182, 212, 0.1)' },
+                                ticks: { color: '#bae6fd', font: { size: 10 } }
+                            },
+                            x: {
+                                grid: { display: false },
+                                ticks: { color: '#bae6fd', font: { size: 11 } }
+                            }
+                        }
+                    }
+                });
+            }
+        }
+
+        // 8. 雙圖表樣式切換
+        function toggleChartType(type) {
+            currentChartType = type;
+            const btnPie = document.getElementById('btn-chart-pie');
+            const btnBar = document.getElementById('btn-chart-bar');
+
+            if (type === 'pie') {
+                btnPie.className = "px-2.5 py-1 bg-cyan-500 text-slate-950 text-xs font-bold rounded-lg transition shadow-md";
+                btnBar.className = "px-2.5 py-1 bg-slate-950 border border-slate-800 text-cyan-400 text-xs font-medium rounded-lg transition hover:bg-slate-900";
+                showToast("📊 切換為空污成分比例圖");
+            } else {
+                btnBar.className = "px-2.5 py-1 bg-cyan-500 text-slate-950 text-xs font-bold rounded-lg transition shadow-md";
+                btnPie.className = "px-2.5 py-1 bg-slate-950 border border-slate-800 text-cyan-400 text-xs font-medium rounded-lg transition hover:bg-slate-900";
+                showToast("📊 切換為污染濃度長條圖");
+            }
+            updateValues();
+        }
+
+        // 9. 複製模擬數據
+        function exportSimulationData() {
+            const factory = document.getElementById('slide-factory').value;
+            const traffic = document.getElementById('slide-traffic').value;
+            const transboundary = document.getElementById('slide-transboundary').value;
+            const purification = document.getElementById('slide-purification').value;
+            const results = calculateAirQuality();
+
+            const exportObj = {
+                "專案名稱": "AI 氣象科技大氣監測模擬導出成果",
+                "當前模擬大氣擴散係數": liveDispersionFactor,
+                "地表觀測變數": {
+                    "工業排放強度": factory + "%", "交通尖峰流量": traffic + "%", "境外污染係數": transboundary + "%", "生態綠化淨化率": purification + "%"
+                },
+                "運算綜合大氣指標": { "綜合即時AQI指數": results.aqi, "品質風險分級": results.rating },
+                "污染物精確分析": {
+                    "PM2.5(微克每立方米)": results.pollutants.pm25, "PM10(微克每立方米)": results.pollutants.pm10, "臭氧O3(ppb)": results.pollutants.o3, "二氧化氮NO2(ppb)": results.pollutants.no2
+                }
+            };
+
+            const tempTextArea = document.createElement('textarea');
+            tempTextArea.value = JSON.stringify(exportObj, null, 2);
+            document.body.appendChild(tempTextArea);
+            tempTextArea.select();
+            try {
+                document.execCommand('copy');
+                showToast("📋 標準觀測 JSON 數據已成功導出至剪貼簿！");
+            } catch (err) {
+                showToast("❌ 導出失敗");
+            }
+            document.body.removeChild(tempTextArea);
+        }
+
+        // 10. 複製 Vibe Coding 提示詞
+        function copyPromptToClipboard() {
+            const promptText = `你是一位專精於環境科學與氣象大氣監測的前端視覺化專家。請幫我將碳足跡儀表板改寫為《AI 氣象科技：空氣品質與即時 AQI 模擬監表板》...`;
+            const tempTextArea = document.createElement('textarea');
+            tempTextArea.value = promptText;
+            document.body.appendChild(tempTextArea);
+            tempTextArea.select();
+            try {
+                document.execCommand('copy');
+                showToast("💡 任務 2 專用大氣空污提示詞已成功複製！");
+            } catch (err) {
+                showToast("❌ 複製失敗");
+            }
+            document.body.removeChild(tempTextArea);
+        }
+
+        // 11. Custom Toast
+        function showToast(message) {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            toast.className = "px-4 py-3 bg-slate-950/95 border border-cyan-400 text-cyan-200 text-xs font-bold rounded-xl shadow-2xl flex items-center gap-2 pointer-events-auto transition duration-300 opacity-0 transform translate-y-2";
+            toast.innerHTML = `<i class="fa-solid fa-bell text-cyan-400 animate-bounce"></i> ${message}`;
+            
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.classList.remove('opacity-0', 'translate-y-2');
+                toast.classList.add('opacity-100', 'translate-y-0');
+            }, 50);
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => { container.removeChild(toast); }, 300);
+            }, 3500);
+        }
+
+        // 12. 網頁初始化
+        window.onload = function() {
+            updateValues();
+            setInterval(async () => { await fetchAQIData(); }, 6000);
+        };
+    </script>
+</body>
+</html>
